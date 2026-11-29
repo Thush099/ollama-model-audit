@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ollama-model-audit"
+version = "0.1.0"
+description = "Analyze and benchmark local Ollama models: disk usage, sizes, and tokens/sec."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+ollama-model-audit = "ollama_model_audit.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["ollama_model_audit*"]
