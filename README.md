@@ -16,9 +16,18 @@ across models. `ollama-model-audit` fills both gaps.
 
 ## Install
 
+`ollama-model-audit` is not published on PyPI yet, so `pip install ollama-model-audit`
+will not work. Install it from the repository instead:
+
 ```bash
-pip install ollama-model-audit
-# or from source
+pip install "ollama-model-audit @ git+https://github.com/Thush099/ollama-model-audit.git"
+```
+
+Or work from a clone (this is also the development setup):
+
+```bash
+git clone https://github.com/Thush099/ollama-model-audit.git
+cd ollama-model-audit
 pip install -e ".[dev]"
 ```
 
@@ -63,7 +72,10 @@ llama3:8b: 41.2 tokens/sec (64 tokens in 1553.4 ms)
 ```
 
 The benchmark reads Ollama's own `eval_count` / `eval_duration` metrics, so it measures
-real generation throughput rather than guessing with client-side timers.
+real generation throughput rather than guessing with client-side timers. Generation gets
+a 10-minute timeout (large models on CPU can take a while); metadata calls time out
+after 30 s. An unreachable server, a slow generation, or an unknown model each report
+their own error and exit with code `2`.
 
 ### Point it at a different Ollama host
 

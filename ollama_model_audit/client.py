@@ -11,11 +11,14 @@ class OllamaError(RuntimeError):
 
 
 class OllamaClient:
+    # Generation can run for minutes on CPU hosts; metadata calls are instant.
+    generate_timeout: float = 600.0
+
     def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: float = 30):
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
-    def _request(self, path: str, payload=None):
+    def _request(self, path: str, payload=None, timeout=None):
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode() if payload is not None else None
         req = urllib.request.Request(
@@ -25,11 +28,25 @@ class OllamaClient:
             method="POST" if data is not None else "GET",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 return json.loads(resp.read().decode())
-        except urllib.error.URLError as exc:
+        except urllib.error.HTTPError as exc:
+            # The server IS reachable; surface its own error (e.g. "model not
+            # found") instead of the misleading connection-failure message.
+            detail = ""
+            try:
+                body = json.loads(exc.read().decode())
+                detail = body.get("error", "")
+            except Exception:
+                pass
             raise OllamaError(
-                f"could not reach Ollama at {self.base_url} ({exc.reason}); "
+                f"Ollama at {self.base_url} returned HTTP {exc.code} for {path}"
+                + (f": {detail}" if detail else "")
+            ) from exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            reason = getattr(exc, "reason", exc)
+            raise OllamaError(
+                f"could not reach Ollama at {self.base_url} ({reason}); "
                 "is `ollama serve` running?"
             ) from exc
         except json.JSONDecodeError as exc:
@@ -44,6 +61,10 @@ class OllamaClient:
         return self._request("/api/show", {"name": name})
 
     def generate(self, name: str, prompt: str, **options) -> dict:
-        """Run a non-streaming generation; returns Ollama's eval metrics."""
+        """Run a non-streaming generation; returns Ollama's eval metrics.
+
+        Uses the longer `generate_timeout` so slow-CPU benchmarks are not cut
+        off after 30 seconds.
+        """
         payload = {"model": name, "prompt": prompt, "stream": False, **options}
-        return self._request("/api/generate", payload)
+        return self._request("/api/generate", payload, timeout=self.generate_timeout)

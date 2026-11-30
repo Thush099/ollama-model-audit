@@ -33,8 +33,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/show":
             self._send({"name": payload.get("name"), "details": MODELS[0]["details"]})
         elif self.path == "/api/generate":
+            name = payload.get("model")
+            if name not in {m["name"] for m in MODELS}:
+                # Mirrors real Ollama: 404 + error body for unknown models.
+                self._send({"error": f'model "{name}" not found'}, 404)
+                return
             # eval_count / eval_duration drive the benchmark maths.
-            self._send({"model": payload.get("model"), "response": "hi",
+            self._send({"model": name, "response": "hi",
                         "eval_count": 32, "eval_duration": 1_000_000_000})
         else:
             self._send({"error": "not found"}, 404)

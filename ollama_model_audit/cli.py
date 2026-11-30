@@ -36,7 +36,8 @@ def main(argv=None) -> int:
 
         if args.command == "audit":
             result = audit(client.tags())
-            print(f"{result['count']} models · {result['total_human']} on disk")
+            word = "model" if result["count"] == 1 else "models"
+            print(f"{result['count']} {word} · {result['total_human']} on disk")
             for m in result["models"]:
                 print(f"  {m['name']:<40} {human_bytes(m['size']):>10}")
             tips = suggestions(result)
