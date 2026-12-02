@@ -100,10 +100,23 @@ for tip in suggestions(result):
 ## What it reports
 
 - **Per-model size**, parameter count, family, and quantization level.
-- **Total disk footprint** across all local models.
+- **Real disk footprint** — reconciled against `/api/show` layer digests so blobs shared across models are counted once, with a note when model sizes add up to more than disk.
 - **Largest model** and whether any single model dominates your disk.
-- **Cleanup suggestions** — flag models taking an outsized share, and warn past 20 GB.
+- **Cleanup suggestions** — flag models taking an outsized share, and warn past 20 GB. When layer data is unavailable, it reports that sizes are per-model totals instead of guessing disk percentages.
 - **Tokens/sec benchmark** from Ollama's generation metrics.
+
+### Shared layers
+
+Ollama stores models as content-addressed blobs, so models built on the same base share layers on disk. `audit` fetches `/api/show` for each model and counts every blob once:
+
+```
+3 models · 7.2 GB on disk  (8.0 GB of model sizes; 858.3 MB stored once across siblings)
+  deepseek-r1:7b                               4.4 GB
+  llama3.2:latest                              1.9 GB
+  olmo2:latest                                 1.8 GB
+```
+
+If `/api/show` cannot be reached for a model, `audit` warns on stderr, keeps that model's `/api/tags` size, and avoids disk-percentage cleanup claims when no layer data is available.
 
 ## Development
 

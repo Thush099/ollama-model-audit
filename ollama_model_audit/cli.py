@@ -4,9 +4,39 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .audit import audit, human_bytes, suggestions
+from .audit import apply_layers, audit, human_bytes, layer_files, suggestions
 from .bench import summarize_bench
 from .client import OllamaClient, OllamaError
+
+
+def _measure_layers(client: OllamaClient, result: dict) -> None:
+    """Fetch /api/show layers per model and fold them into the disk totals.
+
+    Failures are warnings on stderr, not fatal: a degraded Ollama still answers
+    /api/tags, and the per-model sizes from it are still worth printing.
+    """
+    layers = {}
+    for m in result["models"]:
+        try:
+            layers[m["name"]] = layer_files(client.show(m["name"]))
+        except OllamaError as exc:
+            layers[m["name"]] = []
+            print(f"warning: no layer sizes for {m['name']}: {exc}", file=sys.stderr)
+    if not any(layers.values()):
+        return  # older server: keep the /api/tags totals
+    apply_layers(result, layers)
+
+
+def _format_disk_line(result: dict) -> str:
+    word = "model" if result["count"] == 1 else "models"
+    line = f"{result['count']} {word} · {result['total_human']} on disk"
+    if result.get("has_layer_sizes"):
+        sizes = sum(m["size"] for m in result["models"])
+        line += f"  ({human_bytes(sizes)} of model sizes"
+        if result["shared_bytes"]:
+            line += f"; {human_bytes(result['shared_bytes'])} stored once across siblings"
+        line += ")"
+    return line
 
 
 def main(argv=None) -> int:
@@ -36,8 +66,8 @@ def main(argv=None) -> int:
 
         if args.command == "audit":
             result = audit(client.tags())
-            word = "model" if result["count"] == 1 else "models"
-            print(f"{result['count']} {word} · {result['total_human']} on disk")
+            _measure_layers(client, result)
+            print(_format_disk_line(result))
             for m in result["models"]:
                 print(f"  {m['name']:<40} {human_bytes(m['size']):>10}")
             tips = suggestions(result)

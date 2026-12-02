@@ -16,6 +16,8 @@ def audit(models: list) -> dict:
     """Summarise a list of Ollama models: totals, largest, and cleanup candidates.
 
     `models` is the list from `/api/tags` (each with `name`, `size`, `details`).
+    Sizes here are the per-model totals Ollama reports; call `apply_layers` with
+    `/api/show` layer data to turn them into a real on-disk figure.
     """
     cleaned = []
     for m in models or []:
@@ -29,6 +31,7 @@ def audit(models: list) -> dict:
             "parameter_size": details.get("parameter_size", ""),
             "family": details.get("family", ""),
             "quantization": details.get("quantization_level", ""),
+            "measured": False,
         })
     cleaned.sort(key=lambda m: m["size"], reverse=True)
     total = sum(m["size"] for m in cleaned)
@@ -36,9 +39,66 @@ def audit(models: list) -> dict:
         "count": len(cleaned),
         "total_bytes": total,
         "total_human": human_bytes(total),
+        "shared_bytes": 0,
+        "has_layer_sizes": False,
         "models": cleaned,
         "largest": cleaned[0] if cleaned else None,
     }
+
+
+def layer_files(show: dict) -> list:
+    """(digest, size) pairs from a /api/show response; [] when unavailable."""
+    out = []
+    for layer in (show or {}).get("layers") or []:
+        if not isinstance(layer, dict) or not layer.get("digest"):
+            continue
+        try:
+            size = int(layer.get("size") or 0)
+        except (TypeError, ValueError):
+            continue
+        if size > 0:
+            out.append((str(layer["digest"]), size))
+    return out
+
+
+def apply_layers(result: dict, layers_by_model: dict) -> dict:
+    """Replace summed model sizes with the real on-disk footprint.
+
+    Ollama stores every layer as one content-addressed blob, so models that share
+    a base (a bare model and its variants, or every download reusing the same
+    license file) store those layers once. Summing per-model sizes charges them
+    twice and overstates the disk figure. `layers_by_model` maps model name ->
+    [(digest, size)] from /api/show; models missing there keep their /api/tags
+    size. Updates and returns `result`.
+    """
+    blobs: dict = {}
+    shared = 0
+    for m in result["models"]:
+        layers = layers_by_model.get(m["name"]) or []
+        if not layers:
+            continue
+        seen = set()
+        model_bytes = 0
+        for digest, size in layers:
+            if digest in seen:
+                continue  # a digest listed twice in one manifest is one blob
+            seen.add(digest)
+            model_bytes += size
+            if digest in blobs:
+                shared += size
+            else:
+                blobs[digest] = size
+        m["size"] = model_bytes
+        m["measured"] = True
+    fallback = sum(m["size"] for m in result["models"] if not m["measured"] and m["size"] > 0)
+    disk = sum(blobs.values()) + fallback
+    result["total_bytes"] = disk
+    result["total_human"] = human_bytes(disk)
+    result["shared_bytes"] = shared
+    result["has_layer_sizes"] = bool(blobs)
+    result["models"].sort(key=lambda m: m["size"], reverse=True)
+    result["largest"] = result["models"][0] if result["models"] else None
+    return result
 
 
 def suggestions(audit_result: dict) -> list:
@@ -48,6 +108,15 @@ def suggestions(audit_result: dict) -> list:
     models = audit_result["models"]
     if not models:
         out.append("No local models found — pull one with `ollama pull <model>`.")
+        return out
+    if not audit_result.get("has_layer_sizes", False):
+        # Without /api/show layer data these are per-model totals, not disk usage:
+        # shared layers are counted once per model and removing one model frees
+        # only its unshared blobs. A "your disk" percentage would be wrong.
+        out.append(
+            "Sizes are per-model totals from /api/tags — models sharing a base "
+            "count their shared layers once each, so this is not exact disk usage."
+        )
         return out
     # Any model taking up more than half of the total footprint is worth a look.
     for m in models:

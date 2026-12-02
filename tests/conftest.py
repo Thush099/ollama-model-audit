@@ -5,6 +5,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
+# Resembles a real `ollama list`: content-addressed layers, and the two models
+# share their 900 MB vision/embedding-projection layer and their 1 MB license
+# file, so the per-model sizes add up to more than the bytes on disk.
+SHARED = "sha256:7f2a-shared-projector"
+LICENSE = "sha256:0b1c-mit-license-file"
 MODELS = [
     {"name": "llama3:8b", "size": 4_700_000_000, "digest": "a1",
      "details": {"parameter_size": "8B", "family": "llama", "quantization_level": "Q4_0"}},
@@ -12,12 +17,21 @@ MODELS = [
      "details": {"parameter_size": "3.8B", "family": "phi3", "quantization_level": "Q4_0"}},
 ]
 
+LAYERS = {
+    "llama3:8b": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
+                  ("sha256:a1-weights", 3_799_000_000)],
+    "phi3:mini": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
+                  ("sha256:b2-weights", 1_299_000_000)],
+}
+SHOW_ERRORS: set = set()  # model names whose /api/show returns HTTP 500
+
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, obj, status=200):
         body = json.dumps(obj).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
@@ -31,7 +45,13 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         payload = json.loads(self.rfile.read(length) or b"{}")
         if self.path == "/api/show":
-            self._send({"name": payload.get("name"), "details": MODELS[0]["details"]})
+            name = payload.get("name")
+            if name in SHOW_ERRORS:
+                self._send({"error": f'model "{name}" not found'}, 500)
+                return
+            self._send({"name": name, "details": MODELS[0]["details"],
+                        "layers": [{"digest": d, "size": s, "mediaType": "application/vnd.ollama.image.model"}
+                                   for d, s in LAYERS.get(name, [])]})
         elif self.path == "/api/generate":
             name = payload.get("model")
             if name not in {m["name"] for m in MODELS}:
@@ -46,6 +66,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+@pytest.fixture(autouse=True)
+def _reset_show_errors():
+    SHOW_ERRORS.clear()
+    yield
+    SHOW_ERRORS.clear()
 
 
 @pytest.fixture()
