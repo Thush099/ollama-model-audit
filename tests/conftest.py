@@ -24,6 +24,7 @@ LAYERS = {
                   ("sha256:b2-weights", 1_299_000_000)],
 }
 SHOW_ERRORS: set = set()  # model names whose /api/show returns HTTP 500
+LAST_GENERATE: dict = {}  # payload of the most recent /api/generate call
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,6 +54,8 @@ class Handler(BaseHTTPRequestHandler):
                         "layers": [{"digest": d, "size": s, "mediaType": "application/vnd.ollama.image.model"}
                                    for d, s in LAYERS.get(name, [])]})
         elif self.path == "/api/generate":
+            LAST_GENERATE.clear()
+            LAST_GENERATE.update(payload)
             name = payload.get("model")
             if name not in {m["name"] for m in MODELS}:
                 # Mirrors real Ollama: 404 + error body for unknown models.
@@ -71,8 +74,10 @@ class Handler(BaseHTTPRequestHandler):
 @pytest.fixture(autouse=True)
 def _reset_show_errors():
     SHOW_ERRORS.clear()
+    LAST_GENERATE.clear()
     yield
     SHOW_ERRORS.clear()
+    LAST_GENERATE.clear()
 
 
 @pytest.fixture()

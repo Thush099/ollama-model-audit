@@ -81,3 +81,11 @@ def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch):
     assert main(["--url", ollama_server, "audit"]) == 0
     out = capsys.readouterr().out
     assert "1 model ·" in out and "1 models" not in out
+
+
+def test_bench_sends_num_predict_inside_options(ollama_server):
+    import conftest
+
+    assert main(["--url", ollama_server, "bench", "llama3:8b", "--num-predict", "7"]) == 0
+    assert conftest.LAST_GENERATE["options"] == {"num_predict": 7}
+    assert "num_predict" not in conftest.LAST_GENERATE

@@ -63,8 +63,17 @@ class OllamaClient:
     def generate(self, name: str, prompt: str, **options) -> dict:
         """Run a non-streaming generation; returns Ollama's eval metrics.
 
+        Extra keyword arguments go in Ollama's `options` object. Generation
+        parameters such as `num_predict` are ignored when sent at the top
+        level, so `bench --num-predict` would otherwise run uncapped.
+
         Uses the longer `generate_timeout` so slow-CPU benchmarks are not cut
         off after 30 seconds.
         """
-        payload = {"model": name, "prompt": prompt, "stream": False, **options}
+        payload = {
+            "model": name,
+            "prompt": prompt,
+            "stream": False,
+            "options": options,
+        }
         return self._request("/api/generate", payload, timeout=self.generate_timeout)

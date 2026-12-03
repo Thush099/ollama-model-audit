@@ -64,3 +64,25 @@ def test_connection_refused_still_says_reachable_hint():
 def test_generate_uses_long_timeout():
     # A 30 s default would break real CPU benchmarks.
     assert OllamaClient.generate_timeout >= 300
+
+
+def test_generate_sends_parameters_under_options():
+    # Ollama ignores top-level generation parameters; `num_predict` must live
+    # inside the `options` object or the server generates until it stops.
+    seen = {}
+
+    class H(_Server):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            seen.update(json.loads(self.rfile.read(length)))
+            super().do_POST()
+
+    srv, url = _serve(H)
+    try:
+        OllamaClient(url).generate("m", "hi", num_predict=5)
+    finally:
+        srv.shutdown()
+
+    assert seen["options"] == {"num_predict": 5}
+    assert "num_predict" not in seen
+    assert seen["stream"] is False
