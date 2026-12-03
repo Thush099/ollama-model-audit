@@ -74,8 +74,8 @@ llama3:8b: 41.2 tokens/sec (64 tokens in 1553.4 ms)
 The benchmark reads Ollama's own `eval_count` / `eval_duration` metrics, so it measures
 real generation throughput rather than guessing with client-side timers. Generation gets
 a 10-minute timeout (large models on CPU can take a while); metadata calls time out
-after 30 s. An unreachable server, a slow generation, or an unknown model each report
-their own error and exit with code `2`.
+after 30 s. An unreachable server, a dropped connection, a slow generation, or an
+unknown model each report their own error and exit with code `2`.
 
 ### Point it at a different Ollama host
 

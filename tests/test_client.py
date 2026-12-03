@@ -55,6 +55,37 @@ def test_http_error_with_non_json_body():
         srv.shutdown()
 
 
+def test_connection_closed_mid_response_is_a_clean_error():
+    class H(_Server):
+        def do_POST(self):
+            self.close_connection = True
+            self.connection.close()
+
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match="could not reach Ollama"):
+            OllamaClient(url).generate("x", "hi")
+    finally:
+        srv.shutdown()
+
+
+def test_truncated_response_is_a_clean_error():
+    class H(_Server):
+        def do_POST(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b'{"models": [')
+
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match="could not reach Ollama"):
+            OllamaClient(url).generate("x", "hi")
+    finally:
+        srv.shutdown()
+
+
 def test_connection_refused_still_says_reachable_hint():
     # Port 1: nothing listening -> URLError, message unchanged.
     with pytest.raises(OllamaError, match="is `ollama serve` running"):

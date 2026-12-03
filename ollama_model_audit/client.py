@@ -1,6 +1,7 @@
 """Thin client for Ollama's local REST API (stdlib only, no dependencies)."""
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -43,7 +44,9 @@ class OllamaClient:
                 f"Ollama at {self.base_url} returned HTTP {exc.code} for {path}"
                 + (f": {detail}" if detail else "")
             ) from exc
-        except (urllib.error.URLError, TimeoutError) as exc:
+        except (OSError, http.client.HTTPException) as exc:
+            # OSError covers refused/reset connections and timeouts; HTTPException
+            # covers a server that closes mid-response (IncompleteRead, etc.).
             reason = getattr(exc, "reason", exc)
             raise OllamaError(
                 f"could not reach Ollama at {self.base_url} ({reason}); "
