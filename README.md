@@ -129,4 +129,4 @@ The test suite runs against a mock Ollama API in-process — no running Ollama r
 
 ## License
 
-MIT.
+[MIT](LICENSE).
