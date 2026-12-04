@@ -5,7 +5,7 @@ See what's eating your disk, how big each model really is, and how fast it gener
 the questions `ollama list` doesn't answer.
 
 Built for the Ollama community: a tiny, zero-dependency CLI that turns Ollama's local
-API into disk insight and a quick speed benchmark.
+API and manifest store into disk insight and a quick speed benchmark.
 
 ## Why
 
@@ -53,12 +53,12 @@ ollama-model-audit audit
 ```
 
 ```
-2 models · 6.4 GB on disk
+2 models · 5.6 GB on disk  (6.4 GB of model sizes; 859.3 MB saved by shared layers)
   llama3:8b                              4.4 GB
   phi3:mini                              2.0 GB
 
 Suggestions:
-  - `llama3:8b` alone uses 4.4 GB (69% of your model disk) — remove it with `ollama rm llama3:8b` if you no longer need it.
+  - `llama3:8b` is 4.4 GB of model sizes; removing it frees 3.5 GB (63% of your model disk) — `ollama rm llama3:8b` if you no longer need it.
 ```
 
 ### Benchmark a model
@@ -100,23 +100,23 @@ for tip in suggestions(result):
 ## What it reports
 
 - **Per-model size**, parameter count, family, and quantization level.
-- **Real disk footprint** — reconciled against `/api/show` layer digests so blobs shared across models are counted once, with a note when model sizes add up to more than disk.
-- **Largest model** and whether any single model dominates your disk.
-- **Cleanup suggestions** — flag models taking an outsized share, and warn past 20 GB. When layer data is unavailable, it reports that sizes are per-model totals instead of guessing disk percentages.
+- **Real disk footprint** — reads Ollama's local manifest store (`$OLLAMA_MODELS` or `~/.ollama/models`) and counts each content-addressed blob once. Remote hosts report per-model sizes because `/api/show` does not expose layer metadata.
+- **Largest model** and how many bytes removing it would actually reclaim, accounting for layers shared with other models.
+- **Cleanup suggestions** — flag models whose unique blobs take an outsized share, and warn past 20 GB. When manifests are unavailable, it reports that sizes are per-model totals instead of guessing disk percentages.
 - **Tokens/sec benchmark** from Ollama's generation metrics.
 
 ### Shared layers
 
-Ollama stores models as content-addressed blobs, so models built on the same base share layers on disk. `audit` fetches `/api/show` for each model and counts every blob once:
+Ollama stores models as content-addressed blobs, so models built on the same base share layers on disk. `audit` reads the manifests in the local store and counts every blob once:
 
 ```
-3 models · 7.2 GB on disk  (8.0 GB of model sizes; 858.3 MB stored once across siblings)
+3 models · 7.2 GB on disk  (8.0 GB of model sizes; 858.3 MB saved by shared layers)
   deepseek-r1:7b                               4.4 GB
   llama3.2:latest                              1.9 GB
   olmo2:latest                                 1.8 GB
 ```
 
-If `/api/show` cannot be reached for a model, `audit` warns on stderr, keeps that model's `/api/tags` size, and avoids disk-percentage cleanup claims when no layer data is available.
+The store is `$OLLAMA_MODELS` or `~/.ollama/models`; both the legacy `manifests/` and newer `manifests-v2/` layouts are read, including manifest lists with per-runner children. A remote `--url` host cannot expose its disk, so it falls back to per-model totals. If a manifest is missing or malformed, `audit` warns on stderr, keeps that model's `/api/tags` size, marks the total as partial, and avoids disk-percentage cleanup claims when any model is unmeasured.
 
 ## Development
 
@@ -125,7 +125,7 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-The test suite runs against a mock Ollama API in-process — no running Ollama required.
+The test suite runs against a mock Ollama API and a temporary local manifest store in-process — no running Ollama required.
 
 ## License
 

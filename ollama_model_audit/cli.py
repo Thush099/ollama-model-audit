@@ -4,39 +4,56 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .audit import apply_layers, audit, human_bytes, layer_files, suggestions
+from .audit import apply_layers, audit, human_bytes, suggestions
 from .bench import summarize_bench
 from .client import OllamaClient, OllamaError
+from .store import StoreError, is_local_url, layers_for_model, models_root
 
 
-def _measure_layers(client: OllamaClient, result: dict) -> None:
-    """Fetch /api/show layers per model and fold them into the disk totals.
+def _measure_layers(result: dict, base_url: str) -> None:
+    """Fold local manifest layer sizes into the disk totals.
 
-    Failures are warnings on stderr, not fatal: a degraded Ollama still answers
-    /api/tags, and the per-model sizes from it are still worth printing.
+    Ollama's HTTP API does not expose layer digests, so only a local manifest
+    store can provide them. Failures are warnings on stderr, not fatal: a
+    degraded store still leaves the useful /api/tags sizes.
     """
+    if not is_local_url(base_url):
+        return  # remote hosts' manifest stores are not on this filesystem
+    root = models_root()
+    if not root.is_dir():
+        return
+
     layers = {}
+    failures = []
     for m in result["models"]:
         try:
-            layers[m["name"]] = layer_files(client.show(m["name"]))
-        except OllamaError as exc:
+            layers[m["name"]] = layers_for_model(m["name"], root)
+        except (OSError, StoreError) as exc:
             layers[m["name"]] = []
-            print(f"warning: no layer sizes for {m['name']}: {exc}", file=sys.stderr)
+            failures.append((m["name"], exc))
     if not any(layers.values()):
-        return  # older server: keep the /api/tags totals
+        if failures:
+            print(
+                f"warning: no local Ollama manifests under {root}; using per-model sizes",
+                file=sys.stderr,
+            )
+        return
+    for name, exc in failures:
+        print(f"warning: no layer sizes for {name}: {exc}", file=sys.stderr)
     apply_layers(result, layers)
 
 
 def _format_disk_line(result: dict) -> str:
     word = "model" if result["count"] == 1 else "models"
-    line = f"{result['count']} {word} · {result['total_human']} on disk"
-    if result.get("has_layer_sizes"):
-        sizes = sum(m["size"] for m in result["models"])
-        line += f"  ({human_bytes(sizes)} of model sizes"
-        if result["shared_bytes"]:
-            line += f"; {human_bytes(result['shared_bytes'])} stored once across siblings"
-        line += ")"
-    return line
+    line = f"{result['count']} {word} · {result['total_human']}"
+    if not result.get("has_layer_sizes"):
+        return line + " of model sizes"
+    line += " on disk" if result.get("all_measured") else " on disk (partial)"
+    sizes = sum(m["size"] for m in result["models"])
+    line += f"  ({human_bytes(sizes)} of model sizes"
+    if result["shared_bytes"]:
+        line += f"; {human_bytes(result['shared_bytes'])} saved by shared layers"
+    return line + ")"
 
 
 def main(argv=None) -> int:
@@ -66,7 +83,7 @@ def main(argv=None) -> int:
 
         if args.command == "audit":
             result = audit(client.tags())
-            _measure_layers(client, result)
+            _measure_layers(result, args.url)
             print(_format_disk_line(result))
             for m in result["models"]:
                 print(f"  {m['name']:<40} {human_bytes(m['size']):>10}")

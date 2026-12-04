@@ -2,7 +2,6 @@ from ollama_model_audit.audit import (
     apply_layers,
     audit,
     human_bytes,
-    layer_files,
     suggestions,
 )
 
@@ -39,25 +38,13 @@ def test_suggestions_empty():
 
 
 def test_suggestions_without_layer_data_do_not_claim_shared_disk():
-    """Without /api/show the sizes are per-model totals; a "69% of your disk"
-    claim and a `ollama rm` saving are wrong when layers are shared."""
+    """Without local manifests the sizes are per-model totals; a "69% of your
+    disk" claim and a `ollama rm` saving are wrong when layers are shared."""
     result = audit([{"name": "a", "size": 69_000_000, "details": {}},
                     {"name": "b", "size": 31_000_000, "details": {}}])
     tips = suggestions(result)
     assert not any("% of your model disk" in t for t in tips)
     assert any("per-model totals" in t for t in tips)
-
-
-def test_layer_files_skips_bad_entries():
-    show = {"layers": [
-        {"digest": "d1", "size": 10},
-        {"digest": "d2", "size": 0},
-        {"size": 20},
-        "not-a-layer",
-        {"digest": "d3", "size": "oops"},
-    ]}
-    assert layer_files(show) == [("d1", 10)]
-    assert layer_files({}) == [] and layer_files({"layers": None}) == []
 
 
 def test_apply_layers_counts_shared_blobs_once():
@@ -71,6 +58,40 @@ def test_apply_layers_counts_shared_blobs_once():
     assert result["total_bytes"] == 1_600  # 400 shared + 1200 unique
     assert result["shared_bytes"] == 400
     assert result["has_layer_sizes"] is True
+    assert result["all_measured"] is True
+    assert [m["reclaimable_bytes"] for m in result["models"]] == [600, 600]
+
+
+def test_shared_bytes_are_savings_not_unique_shared_size():
+    result = audit([{"name": str(i), "size": 1_000, "details": {}} for i in range(3)])
+    apply_layers(result, {
+        name: [("shared", 400), (f"own-{name}", 600)] for name in ("0", "1", "2")
+    })
+    # One 400 B blob is stored once, but two extra copies are avoided: 800 B saved.
+    assert result["total_bytes"] == 2_200
+    assert result["shared_bytes"] == 800
+    assert all(m["reclaimable_bytes"] == 600 for m in result["models"])
+
+
+def test_suggestions_report_reclaimable_bytes_not_full_model_size():
+    result = audit([{"name": "big", "size": 1_000, "details": {}},
+                    {"name": "small", "size": 1_000, "details": {}}])
+    apply_layers(result, {
+        "big": [("shared", 100), ("big-w", 900)],
+        "small": [("shared", 100), ("small-w", 100)],
+    })
+    tip = next(t for t in suggestions(result) if "big" in t)
+    assert "frees 900 B" in tip
+    assert "81% of your model disk" in tip
+
+
+def test_suggestions_do_not_guess_with_unmeasured_models():
+    result = audit([{"name": "seen", "size": 500, "details": {}},
+                    {"name": "unseen", "size": 700, "details": {}}])
+    apply_layers(result, {"seen": [("s1", 400), ("s2", 100)]})
+    tips = suggestions(result)
+    assert any("no local manifest" in t for t in tips)
+    assert not any("% of your model disk" in t for t in tips)
 
 
 def test_apply_layers_ignores_a_digest_listed_twice_in_one_manifest():
@@ -85,4 +106,5 @@ def test_apply_layers_falls_back_for_unmeasured_models():
                     {"name": "unseen", "size": 700, "details": {}}])
     apply_layers(result, {"seen": [("s1", 400), ("s2", 100)]})
     assert result["total_bytes"] == 1_200  # 500 measured + 700 from /api/tags
+    assert result["all_measured"] is False
     assert [m["name"] for m in result["models"]] == ["unseen", "seen"]

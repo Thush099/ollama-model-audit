@@ -19,35 +19,49 @@ def test_audit_counts_shared_layers_once(ollama_server, capsys):
     assert main(["--url", ollama_server, "audit"]) == 0
     out = capsys.readouterr().out
     assert "2 models · 5.6 GB on disk  (6.4 GB of model sizes" in out
-    assert "stored once across siblings" in out
-    assert "of model sizes" in out
+    assert "saved by shared layers" in out
 
 
-def test_audit_without_layer_sizes_says_sizes_are_per_model(ollama_server, capsys, monkeypatch):
-    """An older Ollama that returns no layers must fall back to /api/tags totals
-    and must not print a disk percentage it cannot support."""
-    monkeypatch.setattr("ollama_model_audit.cli.layer_files", lambda show: [])
+def test_audit_without_manifests_says_sizes_are_per_model(ollama_server, capsys, monkeypatch, tmp_path):
+    """No local manifest store (or a remote server) must fall back to /api/tags
+    totals and must not print a disk percentage it cannot support."""
+    monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "missing"))
     assert main(["--url", ollama_server, "audit"]) == 0
     out = capsys.readouterr().out
-    assert "on disk" in out
+    assert "of model sizes" in out
+    assert "on disk" not in out
     assert "per-model totals" in out
     assert "% of your model disk" not in out
 
 
-def test_audit_warns_and_continues_when_show_fails(ollama_server, capsys):
-    """A broken /api/show for one model degrades that model only: a warning on
-    stderr, the rest still measured, and exit code 0."""
-    import conftest
+def test_audit_warns_and_continues_when_one_manifest_is_missing(
+        ollama_server, ollama_models, capsys):
+    """A missing manifest degrades that model only: a warning on stderr, the
+    rest still measured, and exit code 0."""
+    from ollama_model_audit.store import manifest_candidates
 
-    conftest.SHOW_ERRORS.add("phi3:mini")
+    path = next(p for p in manifest_candidates("phi3:mini", ollama_models) if p.is_file())
+    path.unlink()
     assert main(["--url", ollama_server, "audit"]) == 0
     captured = capsys.readouterr()
     assert "warning: no layer sizes for phi3:mini" in captured.err
-    assert "HTTP 500" in captured.err
+    assert "no local manifest for phi3:mini" in captured.err
     assert "llama3:8b" in captured.out
-    # phi3 keeps its /api/tags size (2.2 GB counted) instead of vanishing.
+    # phi3 keeps its /api/tags size instead of vanishing, but the mixed total
+    # is marked partial rather than passed off as measured disk usage.
     total_line = captured.out.splitlines()[0]
-    assert "on disk" in total_line
+    assert "on disk (partial)" in total_line
+
+
+def test_remote_url_does_not_read_local_manifests(ollama_models, monkeypatch):
+    from ollama_model_audit.audit import audit
+    from ollama_model_audit.cli import _measure_layers
+
+    monkeypatch.setenv("OLLAMA_MODELS", str(ollama_models))
+    result = audit([{"name": "llama3:8b", "size": 100, "details": {}}])
+    _measure_layers(result, "http://192.0.2.1:11434")
+    assert result["total_bytes"] == 100
+    assert result["has_layer_sizes"] is False
 
 
 def test_bench(ollama_server, capsys):
@@ -69,8 +83,9 @@ def test_bench_unknown_model_surfaces_server_error(ollama_server, capsys):
     assert "is `ollama serve` running" not in err
 
 
-def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch):
+def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch, tmp_path):
     """1 model prints '1 model', not '1 models'."""
+    monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "missing"))
     monkeypatch.setattr(
         "ollama_model_audit.client.OllamaClient.tags",
         lambda self: [

@@ -1,15 +1,18 @@
-"""A mock Ollama REST API so tests never need a real Ollama server."""
+"""A mock Ollama REST API and a temporary local manifest store."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-# Resembles a real `ollama list`: content-addressed layers, and the two models
-# share their 900 MB vision/embedding-projection layer and their 1 MB license
-# file, so the per-model sizes add up to more than the bytes on disk.
-SHARED = "sha256:7f2a-shared-projector"
-LICENSE = "sha256:0b1c-mit-license-file"
+from ollama_model_audit.store import manifest_candidates
+
+# Resembles a real `ollama list`: the two models share their 900 MB
+# vision/embedding-projection layer and their 1 MB license file, so the
+# per-model sizes add up to more than the blobs actually stored.
+SHARED = "sha256:" + "7f2a" * 16
+LICENSE = "sha256:" + "0b1c" * 16
+CONFIG = "sha256:" + "c0f1" * 16
 MODELS = [
     {"name": "llama3:8b", "size": 4_700_000_000, "digest": "a1",
      "details": {"parameter_size": "8B", "family": "llama", "quantization_level": "Q4_0"}},
@@ -19,12 +22,36 @@ MODELS = [
 
 LAYERS = {
     "llama3:8b": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
-                  ("sha256:a1-weights", 3_799_000_000)],
+                  ("sha256:" + "a1" * 32, 3_799_000_000)],
     "phi3:mini": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
-                  ("sha256:b2-weights", 1_299_000_000)],
+                  ("sha256:" + "b2" * 32, 1_299_000_000)],
 }
-SHOW_ERRORS: set = set()  # model names whose /api/show returns HTTP 500
 LAST_GENERATE: dict = {}  # payload of the most recent /api/generate call
+
+
+def _manifest_path(root, name):
+    """Pick a legacy manifest path; v2 is covered by the store unit tests."""
+    for path in manifest_candidates(name, root):
+        if "manifests-v2" not in path.parts:
+            return path
+    raise AssertionError(f"no candidate for {name}")
+
+
+def write_manifest(root, name, layers):
+    path = _manifest_path(root, name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
+        "config": {"digest": CONFIG, "size": 500},
+        "layers": [
+            {"digest": digest, "size": size,
+             "mediaType": "application/vnd.ollama.image.model"}
+            for digest, size in layers
+        ],
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -47,12 +74,9 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(length) or b"{}")
         if self.path == "/api/show":
             name = payload.get("name")
-            if name in SHOW_ERRORS:
-                self._send({"error": f'model "{name}" not found'}, 500)
-                return
+            # Real Ollama /api/show has no layer digests; keep the mock honest.
             self._send({"name": name, "details": MODELS[0]["details"],
-                        "layers": [{"digest": d, "size": s, "mediaType": "application/vnd.ollama.image.model"}
-                                   for d, s in LAYERS.get(name, [])]})
+                        "model_info": {}})
         elif self.path == "/api/generate":
             LAST_GENERATE.clear()
             LAST_GENERATE.update(payload)
@@ -72,16 +96,23 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @pytest.fixture(autouse=True)
-def _reset_show_errors():
-    SHOW_ERRORS.clear()
+def _reset_generate():
     LAST_GENERATE.clear()
     yield
-    SHOW_ERRORS.clear()
     LAST_GENERATE.clear()
 
 
 @pytest.fixture()
-def ollama_server():
+def ollama_models(tmp_path):
+    root = tmp_path / "models"
+    for name, layers in LAYERS.items():
+        write_manifest(root, name, layers)
+    return root
+
+
+@pytest.fixture()
+def ollama_server(ollama_models, monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODELS", str(ollama_models))
     server = HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
