@@ -18,6 +18,8 @@ class _Server(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(self.body)
 
+    do_GET = do_POST
+
     def log_message(self, *args):
         pass
 
@@ -95,6 +97,48 @@ def test_connection_refused_still_says_reachable_hint():
     # Port 1: nothing listening -> URLError, message unchanged.
     with pytest.raises(OllamaError, match="is `ollama serve` running"):
         OllamaClient("http://127.0.0.1:1").tags()
+
+
+def test_non_utf8_response_is_a_clean_error():
+    class H(_Server):
+        body = b'{"models": ["\xff"]}'
+
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match="invalid UTF-8"):
+            OllamaClient(url).tags()
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("body", [b"[]", b"null", b'"ok"'])
+def test_non_object_response_is_a_clean_error(body):
+    class H(_Server):
+        pass
+
+    H.body = body
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match="unexpected JSON payload"):
+            OllamaClient(url).generate("m", "hi")
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("body", [
+    b'{"models": {"name": "x"}}', b'{"models": {}}', b'{"models": ""}',
+])
+def test_tags_rejects_non_list_models(body):
+    class H(_Server):
+        pass
+
+    H.body = body
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match="invalid model list"):
+            OllamaClient(url).tags()
+    finally:
+        srv.shutdown()
 
 
 def test_generate_uses_long_timeout():

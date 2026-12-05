@@ -33,7 +33,7 @@ class OllamaClient:
             raise OllamaError(f"invalid Ollama URL {self.base_url!r}: {exc}") from exc
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
-                return json.loads(resp.read().decode())
+                raw = resp.read()
         except urllib.error.HTTPError as exc:
             # The server IS reachable; surface its own error (e.g. "model not
             # found") instead of the misleading connection-failure message.
@@ -55,12 +55,26 @@ class OllamaClient:
                 f"could not reach Ollama at {self.base_url} ({reason}); "
                 "is `ollama serve` running?"
             ) from exc
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise OllamaError(f"Ollama returned invalid UTF-8 for {path}") from exc
+        try:
+            data = json.loads(text)
         except json.JSONDecodeError as exc:
             raise OllamaError(f"Ollama returned invalid JSON for {path}") from exc
+        if not isinstance(data, dict):
+            raise OllamaError(f"Ollama returned an unexpected JSON payload for {path}")
+        return data
 
     def tags(self) -> list:
         """List local models with their sizes and details."""
-        return self._request("/api/tags").get("models", []) or []
+        models = self._request("/api/tags").get("models", [])
+        if models is None:
+            return []
+        if not isinstance(models, list):
+            raise OllamaError("Ollama returned an invalid model list for /api/tags")
+        return models
 
     def show(self, name: str) -> dict:
         """Full metadata for one model (parameter size, quantization, family)."""
