@@ -141,6 +141,40 @@ def test_tags_rejects_non_list_models(body):
         srv.shutdown()
 
 
+@pytest.mark.parametrize(("entry", "message"), [
+    (["not", "a", "model"], "invalid model entry"),
+    ({"name": None, "size": 1}, "without a name"),
+    ({"name": 7, "size": 1}, "without a name"),
+    ({"name": "x", "size": [1]}, "invalid size"),
+    ({"name": "x", "size": "1"}, "invalid size"),
+    ({"name": "x", "size": -1}, "invalid size"),
+    ({"name": "x", "size": 1, "details": "oops"}, "invalid details"),
+    ({"name": "x", "size": 1, "details": []}, "invalid details"),
+])
+def test_tags_rejects_malformed_model_entries(entry, message):
+    class H(_Server):
+        pass
+
+    H.body = json.dumps({"models": [entry]}).encode()
+    srv, url = _serve(H)
+    try:
+        with pytest.raises(OllamaError, match=message):
+            OllamaClient(url).tags()
+    finally:
+        srv.shutdown()
+
+
+def test_tags_accepts_missing_optional_fields():
+    class H(_Server):
+        body = b'{"models": [{"name": "x"}]}'
+
+    srv, url = _serve(H)
+    try:
+        assert OllamaClient(url).tags() == [{"name": "x"}]
+    finally:
+        srv.shutdown()
+
+
 def test_generate_uses_long_timeout():
     # A 30 s default would break real CPU benchmarks.
     assert OllamaClient.generate_timeout >= 300

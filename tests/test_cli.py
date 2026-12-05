@@ -50,6 +50,18 @@ def test_audit_counts_shared_layers_once(ollama_server, capsys):
     assert "saved by shared layers" in out
 
 
+def test_audit_rejects_malformed_model_entry(ollama_server, capsys, monkeypatch):
+    """A bad size must be a clean exit-2 error, not a traceback from int()."""
+    import conftest
+
+    monkeypatch.setattr(conftest, "MODELS", [
+        {"name": "llama3:8b", "size": [1], "details": {}},
+    ])
+    assert main(["--url", ollama_server, "audit"]) == 2
+    err = capsys.readouterr().err
+    assert "error:" in err and "invalid size" in err
+
+
 def test_audit_without_manifests_says_sizes_are_per_model(ollama_server, capsys, monkeypatch, tmp_path):
     """No local manifest store (or a remote server) must fall back to /api/tags
     totals and must not print a disk percentage it cannot support."""

@@ -3,12 +3,42 @@ from __future__ import annotations
 
 import http.client
 import json
+import math
 import urllib.error
 import urllib.request
 
 
 class OllamaError(RuntimeError):
     """Raised when Ollama can't be reached or returns an error."""
+
+
+def _validate_model_entries(models: list) -> None:
+    """Validate the model fields the audit and list commands consume."""
+    for index, model in enumerate(models):
+        if not isinstance(model, dict):
+            raise OllamaError(
+                f"Ollama returned an invalid model entry at index {index} for /api/tags"
+            )
+        name = model.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise OllamaError(
+                f"Ollama returned a model without a name at index {index} for /api/tags"
+            )
+        size = model.get("size")
+        if size is not None and (
+            isinstance(size, bool)
+            or not isinstance(size, (int, float))
+            or size < 0
+            or (isinstance(size, float) and not math.isfinite(size))
+        ):
+            raise OllamaError(
+                f"Ollama returned an invalid size for {name!r} for /api/tags"
+            )
+        details = model.get("details")
+        if details is not None and not isinstance(details, dict):
+            raise OllamaError(
+                f"Ollama returned invalid details for {name!r} for /api/tags"
+            )
 
 
 class OllamaClient:
@@ -74,6 +104,7 @@ class OllamaClient:
             return []
         if not isinstance(models, list):
             raise OllamaError("Ollama returned an invalid model list for /api/tags")
+        _validate_model_entries(models)
         return models
 
     def show(self, name: str) -> dict:
