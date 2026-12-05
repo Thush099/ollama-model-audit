@@ -1,3 +1,5 @@
+import json
+
 from ollama_model_audit.cli import main
 
 
@@ -91,6 +93,23 @@ def test_audit_warns_and_continues_when_one_manifest_is_missing(
     # is marked partial rather than passed off as measured disk usage.
     total_line = captured.out.splitlines()[0]
     assert "on disk (partial)" in total_line
+
+
+def test_audit_warns_on_manifest_with_infinite_layer_size(
+        ollama_server, ollama_models, capsys):
+    """A corrupt manifest size is a warning and fallback, not a traceback."""
+    from ollama_model_audit.store import manifest_candidates
+
+    path = next(p for p in manifest_candidates("llama3:8b", ollama_models) if p.is_file())
+    path.write_text(json.dumps({
+        "schemaVersion": 2,
+        "layers": [{"digest": "sha256:" + "a" * 64, "size": float("inf")}],
+    }), encoding="utf-8")
+
+    assert main(["--url", ollama_server, "audit"]) == 0
+    captured = capsys.readouterr()
+    assert "warning: no layer sizes for llama3:8b" in captured.err
+    assert "on disk (partial)" in captured.out
 
 
 def test_remote_url_does_not_read_local_manifests(ollama_models, monkeypatch):

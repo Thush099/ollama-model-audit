@@ -154,7 +154,9 @@ def _valid_layers(data: dict) -> list[tuple[str, int]]:
             continue
         try:
             size = int(layer.get("size") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            # A corrupt JSON manifest can carry a non-finite size (Infinity);
+            # int() raises OverflowError rather than ValueError for it.
             continue
         if size <= 0 or digest in seen:
             continue

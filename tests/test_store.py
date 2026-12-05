@@ -173,6 +173,17 @@ def test_read_manifest_rejects_invalid_json(tmp_path):
         read_manifest_layers(path, root=tmp_path)
 
 
+def test_manifest_with_infinite_layer_size_is_rejected_cleanly(tmp_path):
+    """JSON permits Infinity, but a corrupt size must not escape as OverflowError."""
+    path = next(manifest_candidates("llama3:8b", tmp_path))
+    _write(path, {
+        "schemaVersion": 2,
+        "layers": [{"digest": _digest("a"), "size": float("inf")}],
+    })
+    with pytest.raises(StoreError, match="no layer sizes"):
+        read_manifest_layers(path, tmp_path)
+
+
 def test_models_root_respects_ollama_models(tmp_path, monkeypatch):
     monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "custom"))
     assert models_root() == tmp_path / "custom"
