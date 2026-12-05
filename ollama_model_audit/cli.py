@@ -43,6 +43,36 @@ def _measure_layers(result: dict, base_url: str) -> None:
     apply_layers(result, layers)
 
 
+def _fill_missing_details(client: OllamaClient, models: list) -> None:
+    """Fill gaps in /api/tags details from /api/show.
+
+    Some Ollama runners (notably MLX) return blank family, parameter, and
+    quantization fields in /api/tags while /api/show has them. Only call show
+    for models that need it, and never let a metadata failure break listing.
+    """
+    for m in models:
+        if not isinstance(m, dict) or not m.get("name"):
+            continue
+        details = m.get("details")
+        if not isinstance(details, dict):
+            details = {}
+        if all(details.get(key) for key in
+               ("parameter_size", "family", "quantization_level")):
+            continue
+        try:
+            shown = client.show(m["name"])
+        except OllamaError as exc:
+            print(f"warning: no model details for {m['name']}: {exc}", file=sys.stderr)
+            continue
+        shown_details = shown.get("details") if isinstance(shown, dict) else None
+        if not isinstance(shown_details, dict):
+            continue
+        merged = dict(shown_details)
+        merged.update({key: value for key, value in details.items()
+                       if value not in (None, "")})
+        m["details"] = merged
+
+
 def _format_disk_line(result: dict) -> str:
     word = "model" if result["count"] == 1 else "models"
     line = f"{result['count']} {word} · {result['total_human']}"
@@ -76,7 +106,9 @@ def main(argv=None) -> int:
 
     try:
         if args.command == "list":
-            for m in audit(client.tags())["models"]:
+            models = client.tags()
+            _fill_missing_details(client, models)
+            for m in audit(models)["models"]:
                 params = f"  ({m['parameter_size']})" if m["parameter_size"] else ""
                 print(f"{m['name']:<40} {human_bytes(m['size']):>10}{params}")
             return 0

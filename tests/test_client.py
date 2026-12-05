@@ -86,6 +86,11 @@ def test_truncated_response_is_a_clean_error():
         srv.shutdown()
 
 
+def test_invalid_url_is_a_clean_error():
+    with pytest.raises(OllamaError, match="invalid Ollama URL"):
+        OllamaClient("not-a-url").tags()
+
+
 def test_connection_refused_still_says_reachable_hint():
     # Port 1: nothing listening -> URLError, message unchanged.
     with pytest.raises(OllamaError, match="is `ollama serve` running"):

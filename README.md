@@ -46,6 +46,9 @@ llama3:8b                                  4.4 GB  (8B)
 phi3:mini                                  2.0 GB  (3.8B)
 ```
 
+If `/api/tags` omits parameter details (some MLX runners do), `list` fills them
+from `/api/show`; a failed lookup is a warning and still lists the model.
+
 ### Audit disk usage + get cleanup suggestions
 
 ```bash

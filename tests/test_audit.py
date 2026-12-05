@@ -101,6 +101,16 @@ def test_apply_layers_ignores_a_digest_listed_twice_in_one_manifest():
     assert result["shared_bytes"] == 0
 
 
+def test_apply_layers_resorts_by_measured_size():
+    result = audit([{"name": "tags-big", "size": 1_000, "details": {}},
+                    {"name": "tags-small", "size": 900, "details": {}}])
+    assert result["largest"]["name"] == "tags-big"
+    apply_layers(result, {"tags-big": [("a", 100)],
+                          "tags-small": [("b", 800)]})
+    assert [m["name"] for m in result["models"]] == ["tags-small", "tags-big"]
+    assert result["largest"]["name"] == "tags-small"
+
+
 def test_apply_layers_falls_back_for_unmeasured_models():
     result = audit([{"name": "seen", "size": 500, "details": {}},
                     {"name": "unseen", "size": 700, "details": {}}])

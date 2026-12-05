@@ -7,6 +7,34 @@ def test_list(ollama_server, capsys):
     assert "llama3:8b" in out and "phi3:mini" in out
 
 
+def test_list_fills_missing_details_from_show(ollama_server, capsys, monkeypatch):
+    def tags(_self):
+        return [{"name": "llama3:8b", "size": 5 * 1024**3, "details": {}}]
+
+    monkeypatch.setattr("ollama_model_audit.client.OllamaClient.tags", tags)
+    assert main(["--url", ollama_server, "list"]) == 0
+    out = capsys.readouterr().out
+    assert "llama3:8b" in out and "(8B)" in out
+
+
+def test_list_survives_show_failure(ollama_server, capsys, monkeypatch):
+    from ollama_model_audit.client import OllamaError
+
+    monkeypatch.setattr(
+        "ollama_model_audit.client.OllamaClient.tags",
+        lambda _self: [{"name": "llama3:8b", "size": 5 * 1024**3, "details": {}}],
+    )
+
+    def show(_self, _name):
+        raise OllamaError("HTTP 404")
+
+    monkeypatch.setattr("ollama_model_audit.client.OllamaClient.show", show)
+    assert main(["--url", ollama_server, "list"]) == 0
+    captured = capsys.readouterr()
+    assert "llama3:8b" in captured.out
+    assert "warning: no model details for llama3:8b" in captured.err
+
+
 def test_audit(ollama_server, capsys):
     assert main(["--url", ollama_server, "audit"]) == 0
     out = capsys.readouterr().out

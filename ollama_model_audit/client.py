@@ -22,12 +22,15 @@ class OllamaClient:
     def _request(self, path: str, payload=None, timeout=None):
         url = f"{self.base_url}{path}"
         data = json.dumps(payload).encode() if payload is not None else None
-        req = urllib.request.Request(
-            url,
-            data=data,
-            headers={"Content-Type": "application/json"},
-            method="POST" if data is not None else "GET",
-        )
+        try:
+            req = urllib.request.Request(
+                url,
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST" if data is not None else "GET",
+            )
+        except ValueError as exc:
+            raise OllamaError(f"invalid Ollama URL {self.base_url!r}: {exc}") from exc
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 return json.loads(resp.read().decode())
