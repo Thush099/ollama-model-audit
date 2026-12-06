@@ -157,6 +157,20 @@ def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch, tmp_pa
     assert "1 model ·" in out and "1 models" not in out
 
 
+def test_bench_malformed_metrics_is_a_clean_error(ollama_server, capsys, monkeypatch):
+    monkeypatch.setattr(
+        "ollama_model_audit.client.OllamaClient.generate",
+        lambda *args, **kwargs: {
+            "model": "llama3:8b", "eval_count": "oops", "eval_duration": 1
+        },
+    )
+    assert main(["--url", ollama_server, "bench", "llama3:8b"]) == 2
+    captured = capsys.readouterr()
+    assert "malformed generation metrics" in captured.err
+    assert "eval_count" in captured.err
+    assert "Traceback" not in captured.err
+
+
 def test_bench_sends_num_predict_inside_options(ollama_server):
     import conftest
 

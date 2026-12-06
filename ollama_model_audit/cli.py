@@ -128,7 +128,11 @@ def main(argv=None) -> int:
 
         if args.command == "bench":
             raw = client.generate(args.model, args.prompt, num_predict=args.num_predict)
-            summary = summarize_bench(raw)
+            try:
+                summary = summarize_bench(raw)
+            except ValueError as exc:
+                print(f"error: malformed generation metrics: {exc}", file=sys.stderr)
+                return 2
             print(
                 f"{summary['model']}: {summary['tokens_per_second']} tokens/sec "
                 f"({summary['eval_count']} tokens in {summary['eval_duration_ms']} ms)"

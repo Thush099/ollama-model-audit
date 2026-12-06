@@ -78,7 +78,8 @@ The benchmark reads Ollama's own `eval_count` / `eval_duration` metrics, so it m
 real generation throughput rather than guessing with client-side timers. Generation gets
 a 10-minute timeout (large models on CPU can take a while); metadata calls time out
 after 30 s. An unreachable server, a dropped connection, a slow generation, a malformed
-`/api/tags` entry, or an unknown model each report their own error and exit with code `2`.
+`/api/tags` entry or `/api/generate` metrics, or an unknown model each report their own
+error and exit with code `2`.
 
 ### Point it at a different Ollama host
 
