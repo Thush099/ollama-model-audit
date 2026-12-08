@@ -152,11 +152,8 @@ def _valid_layers(data: dict) -> list[tuple[str, int]]:
         digest = layer.get("digest")
         if not isinstance(digest, str) or not _DIGEST_RE.fullmatch(digest):
             continue
-        try:
-            size = int(layer.get("size") or 0)
-        except (TypeError, ValueError, OverflowError):
-            # A corrupt JSON manifest can carry a non-finite size (Infinity);
-            # int() raises OverflowError rather than ValueError for it.
+        size = layer.get("size")
+        if isinstance(size, bool) or not isinstance(size, int):
             continue
         if size <= 0 or digest in seen:
             continue

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ollama-model-audit"
-version = "0.1.7"
+version = "0.1.8"
 description = "Analyze and benchmark local Ollama models: disk usage, sizes, and tokens/sec."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -184,6 +184,17 @@ def test_manifest_with_infinite_layer_size_is_rejected_cleanly(tmp_path):
         read_manifest_layers(path, tmp_path)
 
 
+@pytest.mark.parametrize("size", [True, 1.9, "12"])
+def test_manifest_rejects_non_integer_layer_sizes(size, tmp_path):
+    path = next(manifest_candidates("llama3:8b", tmp_path))
+    _write(path, {
+        "schemaVersion": 2,
+        "layers": [{"digest": _digest("a"), "size": size}],
+    })
+    with pytest.raises(StoreError, match="no layer sizes"):
+        read_manifest_layers(path, tmp_path)
+
+
 def test_models_root_respects_ollama_models(tmp_path, monkeypatch):
     monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "custom"))
     assert models_root() == tmp_path / "custom"
