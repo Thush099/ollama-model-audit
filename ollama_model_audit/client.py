@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import math
 import urllib.error
 import urllib.request
 
@@ -27,9 +26,8 @@ def _validate_model_entries(models: list) -> None:
         size = model.get("size")
         if size is not None and (
             isinstance(size, bool)
-            or not isinstance(size, (int, float))
+            or not isinstance(size, int)
             or size < 0
-            or (isinstance(size, float) and not math.isfinite(size))
         ):
             raise OllamaError(
                 f"Ollama returned an invalid size for {name!r} for /api/tags"

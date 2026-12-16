@@ -12,6 +12,14 @@ def test_human_bytes_units():
     assert human_bytes(2_200_000_000).endswith("GB")
 
 
+def test_audit_rejects_non_integer_byte_sizes():
+    import pytest
+
+    for size in (1024.9, True):
+        with pytest.raises(ValueError, match="size"):
+            audit([{"name": "model", "size": size, "details": {}}])
+
+
 def test_audit_totals_and_largest():
     models = [
         {"name": "big", "size": 10_000_000_000, "details": {"parameter_size": "8B"}},

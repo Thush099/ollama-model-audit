@@ -24,7 +24,11 @@ def audit(models: list) -> dict:
     for m in models or []:
         if not isinstance(m, dict) or not m.get("name"):
             continue
-        size = int(m.get("size") or 0)
+        size = m.get("size")
+        if size is None:
+            size = 0
+        elif isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ValueError(f"invalid size for {m['name']!r}: {size!r}")
         details = m.get("details") or {}
         cleaned.append({
             "name": m["name"],

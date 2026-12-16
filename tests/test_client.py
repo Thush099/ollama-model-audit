@@ -147,6 +147,7 @@ def test_tags_rejects_non_list_models(body):
     ({"name": 7, "size": 1}, "without a name"),
     ({"name": "x", "size": [1]}, "invalid size"),
     ({"name": "x", "size": "1"}, "invalid size"),
+    ({"name": "x", "size": 1.9}, "invalid size"),
     ({"name": "x", "size": -1}, "invalid size"),
     ({"name": "x", "size": 1, "details": "oops"}, "invalid details"),
     ({"name": "x", "size": 1, "details": []}, "invalid details"),
