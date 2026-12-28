@@ -95,6 +95,7 @@ def manifest_candidates(name: str, root: Path | None = None):
 
     yield root / "manifests-v2" / _v2_host(host) / namespace / model / tag
 
+    hosts: tuple[str, ...]
     if host.lower() == DEFAULT_HOST:
         hosts = (DEFAULT_HOST, CANONICAL_HOST)
     elif host.lower() == CANONICAL_HOST:

@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import logging
+import os
 import sys
 
 from .audit import apply_layers, audit, human_bytes, suggestions
 from .bench import summarize_bench
 from .client import OllamaClient, OllamaError
 from .store import StoreError, is_local_url, layers_for_model, models_root
+
+logger = logging.getLogger("ollama_model_audit")
 
 
 def _measure_layers(result: dict, base_url: str) -> None:
@@ -38,8 +42,8 @@ def _measure_layers(result: dict, base_url: str) -> None:
                 file=sys.stderr,
             )
         return
-    for name, exc in failures:
-        print(f"warning: no layer sizes for {name}: {exc}", file=sys.stderr)
+    for name, err in failures:
+        print(f"warning: no layer sizes for {name}: {err}", file=sys.stderr)
     apply_layers(result, layers)
 
 
@@ -92,6 +96,7 @@ def main(argv=None) -> int:
         description="Analyze and benchmark local Ollama models (disk usage, sizes, speed).",
     )
     parser.add_argument("--url", default="http://127.0.0.1:11434", help="Ollama base URL.")
+    parser.add_argument("--verbose", action="store_true", help="Enable debug logging to stderr.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("list", help="List local models with sizes.")
@@ -102,6 +107,9 @@ def main(argv=None) -> int:
     bench.add_argument("--num-predict", type=int, default=64, help="Tokens to generate.")
 
     args = parser.parse_args(argv)
+    log_level = "DEBUG" if args.verbose else os.environ.get("LOG_LEVEL", "WARNING")
+    logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING), format="%(levelname)s %(name)s: %(message)s")
+    logger.debug("Running command=%s url=%s", args.command, args.url)
     client = OllamaClient(args.url)
 
     try:
