@@ -1,4 +1,5 @@
 """Read layer sizes from Ollama's local, content-addressed model store."""
+
 from __future__ import annotations
 
 import json
@@ -30,7 +31,7 @@ def models_root() -> Path:
 def is_local_url(url: str) -> bool:
     """True when the API host is this machine, so its manifest store is readable."""
     host = (urlparse(url).hostname or "").lower()
-    return host in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+    return host in {"127.0.0.1", "localhost", "::1", "0.0.0.0"}  # nosec B104
 
 
 def _split_tag(reference: str) -> tuple[str, str]:

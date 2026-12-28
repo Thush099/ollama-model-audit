@@ -1,4 +1,5 @@
 """Thin client for Ollama's local REST API (stdlib only, no dependencies)."""
+
 from __future__ import annotations
 
 import http.client
@@ -24,19 +25,11 @@ def _validate_model_entries(models: list) -> None:
                 f"Ollama returned a model without a name at index {index} for /api/tags"
             )
         size = model.get("size")
-        if size is not None and (
-            isinstance(size, bool)
-            or not isinstance(size, int)
-            or size < 0
-        ):
-            raise OllamaError(
-                f"Ollama returned an invalid size for {name!r} for /api/tags"
-            )
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int) or size < 0):
+            raise OllamaError(f"Ollama returned an invalid size for {name!r} for /api/tags")
         details = model.get("details")
         if details is not None and not isinstance(details, dict):
-            raise OllamaError(
-                f"Ollama returned invalid details for {name!r} for /api/tags"
-            )
+            raise OllamaError(f"Ollama returned invalid details for {name!r} for /api/tags")
 
 
 class OllamaClient:
@@ -59,8 +52,10 @@ class OllamaClient:
             )
         except ValueError as exc:
             raise OllamaError(f"invalid Ollama URL {self.base_url!r}: {exc}") from exc
+        if not url.startswith(("http://", "https://")):
+            raise OllamaError(f"unsupported Ollama URL scheme {self.base_url!r}")
         try:
-            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:  # nosec B310
                 raw = resp.read()
         except urllib.error.HTTPError as exc:
             # The server IS reachable; surface its own error (e.g. "model not
@@ -80,8 +75,7 @@ class OllamaClient:
             # covers a server that closes mid-response (IncompleteRead, etc.).
             reason = getattr(exc, "reason", exc)
             raise OllamaError(
-                f"could not reach Ollama at {self.base_url} ({reason}); "
-                "is `ollama serve` running?"
+                f"could not reach Ollama at {self.base_url} ({reason}); is `ollama serve` running?"
             ) from exc
         try:
             text = raw.decode("utf-8")

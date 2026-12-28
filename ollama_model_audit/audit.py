@@ -1,4 +1,5 @@
 """Pure analysis of Ollama model metadata — no network, fully testable."""
+
 from __future__ import annotations
 
 
@@ -30,15 +31,17 @@ def audit(models: list) -> dict:
         elif isinstance(size, bool) or not isinstance(size, int) or size < 0:
             raise ValueError(f"invalid size for {m['name']!r}: {size!r}")
         details = m.get("details") or {}
-        cleaned.append({
-            "name": m["name"],
-            "size": size,
-            "parameter_size": details.get("parameter_size", ""),
-            "family": details.get("family", ""),
-            "quantization": details.get("quantization_level", ""),
-            "measured": False,
-            "reclaimable_bytes": None,
-        })
+        cleaned.append(
+            {
+                "name": m["name"],
+                "size": size,
+                "parameter_size": details.get("parameter_size", ""),
+                "family": details.get("family", ""),
+                "quantization": details.get("quantization_level", ""),
+                "measured": False,
+                "reclaimable_bytes": None,
+            }
+        )
     cleaned.sort(key=lambda m: m["size"], reverse=True)
     total = sum(m["size"] for m in cleaned)
     return {
@@ -91,8 +94,7 @@ def apply_layers(result: dict, layers_by_model: dict) -> dict:
     for m in result["models"]:
         if m["measured"]:
             m["reclaimable_bytes"] = sum(
-                size for digest, size in manifest[m["name"]]
-                if len(owners[digest]) == 1
+                size for digest, size in manifest[m["name"]] if len(owners[digest]) == 1
             )
     fallback = sum(m["size"] for m in result["models"] if not m["measured"] and m["size"] > 0)
     disk = sum(blobs.values()) + fallback
@@ -139,7 +141,7 @@ def suggestions(audit_result: dict) -> list:
                 f"frees {human_bytes(reclaimable)} ({reclaimable * 100 // total}% of "
                 f"your model disk) — `ollama rm {m['name']}` if you no longer need it."
             )
-    if total > 20 * 1024 ** 3:
+    if total > 20 * 1024**3:
         out.append(
             f"Models take {human_bytes(total)} of disk. Review with `ollama list` "
             "and delete unused ones to reclaim space."

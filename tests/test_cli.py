@@ -56,15 +56,21 @@ def test_audit_rejects_malformed_model_entry(ollama_server, capsys, monkeypatch)
     """A bad size must be a clean exit-2 error, not a traceback from int()."""
     import conftest
 
-    monkeypatch.setattr(conftest, "MODELS", [
-        {"name": "llama3:8b", "size": [1], "details": {}},
-    ])
+    monkeypatch.setattr(
+        conftest,
+        "MODELS",
+        [
+            {"name": "llama3:8b", "size": [1], "details": {}},
+        ],
+    )
     assert main(["--url", ollama_server, "audit"]) == 2
     err = capsys.readouterr().err
     assert "error:" in err and "invalid size" in err
 
 
-def test_audit_without_manifests_says_sizes_are_per_model(ollama_server, capsys, monkeypatch, tmp_path):
+def test_audit_without_manifests_says_sizes_are_per_model(
+    ollama_server, capsys, monkeypatch, tmp_path
+):
     """No local manifest store (or a remote server) must fall back to /api/tags
     totals and must not print a disk percentage it cannot support."""
     monkeypatch.setenv("OLLAMA_MODELS", str(tmp_path / "missing"))
@@ -77,7 +83,8 @@ def test_audit_without_manifests_says_sizes_are_per_model(ollama_server, capsys,
 
 
 def test_audit_warns_and_continues_when_one_manifest_is_missing(
-        ollama_server, ollama_models, capsys):
+    ollama_server, ollama_models, capsys
+):
     """A missing manifest degrades that model only: a warning on stderr, the
     rest still measured, and exit code 0."""
     from ollama_model_audit.store import manifest_candidates
@@ -95,16 +102,20 @@ def test_audit_warns_and_continues_when_one_manifest_is_missing(
     assert "on disk (partial)" in total_line
 
 
-def test_audit_warns_on_manifest_with_infinite_layer_size(
-        ollama_server, ollama_models, capsys):
+def test_audit_warns_on_manifest_with_infinite_layer_size(ollama_server, ollama_models, capsys):
     """A corrupt manifest size is a warning and fallback, not a traceback."""
     from ollama_model_audit.store import manifest_candidates
 
     path = next(p for p in manifest_candidates("llama3:8b", ollama_models) if p.is_file())
-    path.write_text(json.dumps({
-        "schemaVersion": 2,
-        "layers": [{"digest": "sha256:" + "a" * 64, "size": float("inf")}],
-    }), encoding="utf-8")
+    path.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "layers": [{"digest": "sha256:" + "a" * 64, "size": float("inf")}],
+            }
+        ),
+        encoding="utf-8",
+    )
 
     assert main(["--url", ollama_server, "audit"]) == 0
     captured = capsys.readouterr()
@@ -148,8 +159,7 @@ def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch, tmp_pa
     monkeypatch.setattr(
         "ollama_model_audit.client.OllamaClient.tags",
         lambda self: [
-            {"name": "solo:latest", "size": 5 * 1024**3,
-             "details": {"parameter_size": "8B"}}
+            {"name": "solo:latest", "size": 5 * 1024**3, "details": {"parameter_size": "8B"}}
         ],
     )
     assert main(["--url", ollama_server, "audit"]) == 0
@@ -160,9 +170,7 @@ def test_audit_singular_model_wording(ollama_server, capsys, monkeypatch, tmp_pa
 def test_bench_malformed_metrics_is_a_clean_error(ollama_server, capsys, monkeypatch):
     monkeypatch.setattr(
         "ollama_model_audit.client.OllamaClient.generate",
-        lambda *args, **kwargs: {
-            "model": "llama3:8b", "eval_count": "oops", "eval_duration": 1
-        },
+        lambda *args, **kwargs: {"model": "llama3:8b", "eval_count": "oops", "eval_duration": 1},
     )
     assert main(["--url", ollama_server, "bench", "llama3:8b"]) == 2
     captured = capsys.readouterr()

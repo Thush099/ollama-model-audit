@@ -1,4 +1,5 @@
 """A mock Ollama REST API and a temporary local manifest store."""
+
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -14,17 +15,31 @@ SHARED = "sha256:" + "7f2a" * 16
 LICENSE = "sha256:" + "0b1c" * 16
 CONFIG = "sha256:" + "c0f1" * 16
 MODELS = [
-    {"name": "llama3:8b", "size": 4_700_000_000, "digest": "a1",
-     "details": {"parameter_size": "8B", "family": "llama", "quantization_level": "Q4_0"}},
-    {"name": "phi3:mini", "size": 2_200_000_000, "digest": "b2",
-     "details": {"parameter_size": "3.8B", "family": "phi3", "quantization_level": "Q4_0"}},
+    {
+        "name": "llama3:8b",
+        "size": 4_700_000_000,
+        "digest": "a1",
+        "details": {"parameter_size": "8B", "family": "llama", "quantization_level": "Q4_0"},
+    },
+    {
+        "name": "phi3:mini",
+        "size": 2_200_000_000,
+        "digest": "b2",
+        "details": {"parameter_size": "3.8B", "family": "phi3", "quantization_level": "Q4_0"},
+    },
 ]
 
 LAYERS = {
-    "llama3:8b": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
-                  ("sha256:" + "a1" * 32, 3_799_000_000)],
-    "phi3:mini": [(LICENSE, 1_000_000), (SHARED, 900_000_000),
-                  ("sha256:" + "b2" * 32, 1_299_000_000)],
+    "llama3:8b": [
+        (LICENSE, 1_000_000),
+        (SHARED, 900_000_000),
+        ("sha256:" + "a1" * 32, 3_799_000_000),
+    ],
+    "phi3:mini": [
+        (LICENSE, 1_000_000),
+        (SHARED, 900_000_000),
+        ("sha256:" + "b2" * 32, 1_299_000_000),
+    ],
 }
 LAST_GENERATE: dict = {}  # payload of the most recent /api/generate call
 
@@ -45,8 +60,7 @@ def write_manifest(root, name, layers):
         "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
         "config": {"digest": CONFIG, "size": 500},
         "layers": [
-            {"digest": digest, "size": size,
-             "mediaType": "application/vnd.ollama.image.model"}
+            {"digest": digest, "size": size, "mediaType": "application/vnd.ollama.image.model"}
             for digest, size in layers
         ],
     }
@@ -75,8 +89,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/show":
             name = payload.get("name")
             # Real Ollama /api/show has no layer digests; keep the mock honest.
-            self._send({"name": name, "details": MODELS[0]["details"],
-                        "model_info": {}})
+            self._send({"name": name, "details": MODELS[0]["details"], "model_info": {}})
         elif self.path == "/api/generate":
             LAST_GENERATE.clear()
             LAST_GENERATE.update(payload)
@@ -86,8 +99,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._send({"error": f'model "{name}" not found'}, 404)
                 return
             # eval_count / eval_duration drive the benchmark maths.
-            self._send({"model": name, "response": "hi",
-                        "eval_count": 32, "eval_duration": 1_000_000_000})
+            self._send(
+                {"model": name, "response": "hi", "eval_count": 32, "eval_duration": 1_000_000_000}
+            )
         else:
             self._send({"error": "not found"}, 404)
 

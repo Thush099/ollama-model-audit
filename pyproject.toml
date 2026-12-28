@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ollama-model-audit"
-version = "0.1.9"
+version = "0.2.0"
 description = "Analyze and benchmark local Ollama models: disk usage, sizes, and tokens/sec."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -17,6 +17,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    "bandit>=1.7.10",
 ]
 
 [project.scripts]
@@ -42,5 +43,5 @@ check_untyped_defs = true
 source = ["ollama_model_audit"]
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 90
 show_missing = true

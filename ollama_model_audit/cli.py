@@ -1,4 +1,5 @@
 """Command-line interface: list, audit, and benchmark local Ollama models."""
+
 from __future__ import annotations
 
 import argparse
@@ -60,8 +61,7 @@ def _fill_missing_details(client: OllamaClient, models: list) -> None:
         details = m.get("details")
         if not isinstance(details, dict):
             details = {}
-        if all(details.get(key) for key in
-               ("parameter_size", "family", "quantization_level")):
+        if all(details.get(key) for key in ("parameter_size", "family", "quantization_level")):
             continue
         try:
             shown = client.show(m["name"])
@@ -72,8 +72,7 @@ def _fill_missing_details(client: OllamaClient, models: list) -> None:
         if not isinstance(shown_details, dict):
             continue
         merged = dict(shown_details)
-        merged.update({key: value for key, value in details.items()
-                       if value not in (None, "")})
+        merged.update({key: value for key, value in details.items() if value not in (None, "")})
         m["details"] = merged
 
 
@@ -108,7 +107,10 @@ def main(argv=None) -> int:
 
     args = parser.parse_args(argv)
     log_level = "DEBUG" if args.verbose else os.environ.get("LOG_LEVEL", "WARNING")
-    logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING), format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=getattr(logging, log_level.upper(), logging.WARNING),
+        format="%(levelname)s %(name)s: %(message)s",
+    )
     logger.debug("Running command=%s url=%s", args.command, args.url)
     client = OllamaClient(args.url)
 

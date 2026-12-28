@@ -125,9 +125,14 @@ def test_non_object_response_is_a_clean_error(body):
         srv.shutdown()
 
 
-@pytest.mark.parametrize("body", [
-    b'{"models": {"name": "x"}}', b'{"models": {}}', b'{"models": ""}',
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"models": {"name": "x"}}',
+        b'{"models": {}}',
+        b'{"models": ""}',
+    ],
+)
 def test_tags_rejects_non_list_models(body):
     class H(_Server):
         pass
@@ -141,17 +146,20 @@ def test_tags_rejects_non_list_models(body):
         srv.shutdown()
 
 
-@pytest.mark.parametrize(("entry", "message"), [
-    (["not", "a", "model"], "invalid model entry"),
-    ({"name": None, "size": 1}, "without a name"),
-    ({"name": 7, "size": 1}, "without a name"),
-    ({"name": "x", "size": [1]}, "invalid size"),
-    ({"name": "x", "size": "1"}, "invalid size"),
-    ({"name": "x", "size": 1.9}, "invalid size"),
-    ({"name": "x", "size": -1}, "invalid size"),
-    ({"name": "x", "size": 1, "details": "oops"}, "invalid details"),
-    ({"name": "x", "size": 1, "details": []}, "invalid details"),
-])
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        (["not", "a", "model"], "invalid model entry"),
+        ({"name": None, "size": 1}, "without a name"),
+        ({"name": 7, "size": 1}, "without a name"),
+        ({"name": "x", "size": [1]}, "invalid size"),
+        ({"name": "x", "size": "1"}, "invalid size"),
+        ({"name": "x", "size": 1.9}, "invalid size"),
+        ({"name": "x", "size": -1}, "invalid size"),
+        ({"name": "x", "size": 1, "details": "oops"}, "invalid details"),
+        ({"name": "x", "size": 1, "details": []}, "invalid details"),
+    ],
+)
 def test_tags_rejects_malformed_model_entries(entry, message):
     class H(_Server):
         pass

@@ -1,4 +1,5 @@
 """Benchmark helpers built on Ollama's own generation metrics (no client timing)."""
+
 from __future__ import annotations
 
 import math
