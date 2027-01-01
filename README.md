@@ -1,136 +1,127 @@
 # ollama-model-audit
 
-**Analyze and benchmark your local [Ollama](https://github.com/ollama/ollama) models.**
-See what's eating your disk, how big each model really is, and how fast it generates —
-the questions `ollama list` doesn't answer.
+Shows how much disk your local [Ollama](https://github.com/ollama/ollama) models really use, which one is worth removing, and how fast each one generates.
 
-Built for the Ollama community: a tiny, zero-dependency CLI that turns Ollama's local
-API and manifest store into disk insight and a quick speed benchmark.
+[![CI](https://github.com/Thush099/ollama-model-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/Thush099/ollama-model-audit/actions/workflows/ci.yml)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+![Terminal output of ollama-model-audit audit on sample data: five models add up to 39.8 GB but use 25.0 GB on disk because three of them share layers, followed by cleanup suggestions](docs/demo.svg)
+
+*Sample data from the fake server in [`examples/`](examples/fake_ollama.py), not real models.*
 
 ## Why
 
-Ollama makes it easy to pull model after model until your disk is full and you have no
-idea which 8 models are costing you 40 GB. `ollama list` shows names but not a total
-footprint or cleanup guidance, and there's no built-in way to compare generation speed
-across models. `ollama-model-audit` fills both gaps.
+Ollama stores models as layers and keeps each layer once. If you build three variants of one model with different system prompts, each is listed at full size while the weights exist on disk only once. Adding up the listed sizes overstates your usage, and deleting one of the variants frees almost nothing.
 
-## Install
+This tool reads Ollama's manifests to count each layer once. In the run above the sizes add up to 39.8 GB, but the disk holds 25.0 GB.
 
-`ollama-model-audit` is not published on PyPI yet, so `pip install ollama-model-audit`
-will not work. Install it from the repository instead:
+## Quick start
+
+You need Python 3.10 or newer, and Ollama running at its default address, `http://127.0.0.1:11434`.
+
+```bash
+git clone https://github.com/Thush099/ollama-model-audit.git
+cd ollama-model-audit
+python3 -m venv .venv && source .venv/bin/activate
+pip install .
+
+ollama-model-audit audit
+```
+
+No Ollama? Start the sample server with `python examples/fake_ollama.py`, then run the two lines it prints in a second terminal.
+
+To install without cloning (it is not on PyPI):
 
 ```bash
 pip install "ollama-model-audit @ git+https://github.com/Thush099/ollama-model-audit.git"
 ```
 
-Or work from a clone (this is also the development setup):
+## Commands
+
+| Command | What it does |
+|---|---|
+| `ollama-model-audit list` | Models by size, with parameter counts |
+| `ollama-model-audit audit` | Real disk use, bytes saved by sharing, cleanup suggestions |
+| `ollama-model-audit bench MODEL` | Generation speed in tokens per second |
+
+`bench` prints one line. This one is from the sample server, which pretends to run at 40 tokens per second:
+
+```
+coder:30b: 40.0 tokens/sec (64 tokens in 1600.0 ms)
+```
+
+Change the run with `--prompt "..."` and `--num-predict 256`. Options that apply to every command go before it:
 
 ```bash
-git clone https://github.com/Thush099/ollama-model-audit.git
-cd ollama-model-audit
-pip install -e ".[dev]"
+ollama-model-audit --url http://192.168.1.10:11434 audit   # another machine
+ollama-model-audit --verbose audit                         # debug logging on stderr
 ```
 
-Requires a running Ollama (`ollama serve`, the default `http://127.0.0.1:11434`).
+Nothing is ever deleted. Suggestions print the `ollama rm` command for you to run yourself.
 
-## Usage
+<details>
+<summary>Errors, timeouts and missing data</summary>
 
-### List models with sizes
+- An unreachable server, a dropped connection, an unknown model or a malformed response prints one error line and exits with code `2`.
+- Metadata calls time out after 30 seconds. Generation gets 10 minutes, because large models on a CPU are slow.
+- If `/api/tags` leaves out model details, `list` fills them in from `/api/show`. A failed lookup is a warning and the model is still listed.
+- The store is `$OLLAMA_MODELS` or `~/.ollama/models`. Both the `manifests/` and `manifests-v2/` layouts are read, including manifest lists with one entry per runner.
+- If a manifest is missing or malformed, `audit` warns on stderr, uses that model's listed size and marks the total as partial. It then leaves out removal savings, because it cannot know which layers are shared.
 
-```bash
-ollama-model-audit list
-```
-
-```
-llama3:8b                                  4.4 GB  (8B)
-phi3:mini                                  2.0 GB  (3.8B)
-```
-
-If `/api/tags` omits parameter details (some MLX runners do), `list` fills them
-from `/api/show`; a failed lookup is a warning and still lists the model.
-
-### Audit disk usage + get cleanup suggestions
-
-```bash
-ollama-model-audit audit
-```
-
-```
-2 models · 5.6 GB on disk  (6.4 GB of model sizes; 859.3 MB saved by shared layers)
-  llama3:8b                              4.4 GB
-  phi3:mini                              2.0 GB
-
-Suggestions:
-  - `llama3:8b` is 4.4 GB of model sizes; removing it frees 3.5 GB (63% of your model disk) — `ollama rm llama3:8b` if you no longer need it.
-```
-
-### Benchmark a model
-
-```bash
-ollama-model-audit bench llama3:8b
-```
-
-```
-llama3:8b: 41.2 tokens/sec (64 tokens in 1553.4 ms)
-```
-
-The benchmark reads Ollama's own `eval_count` / `eval_duration` metrics, so it measures
-real generation throughput rather than guessing with client-side timers. Generation gets
-a 10-minute timeout (large models on CPU can take a while); metadata calls time out
-after 30 s. An unreachable server, a dropped connection, a slow generation, a malformed
-`/api/tags` entry or `/api/generate` metrics, or an unknown model each report their own
-error and exit with code `2`.
-
-### Point it at a different Ollama host
-
-```bash
-ollama-model-audit --url http://192.168.1.10:11434 audit
-```
+</details>
 
 ## Python API
 
-The analysis is pure and dependency-free, so you can use it directly:
-
 ```python
+from ollama_model_audit.audit import apply_layers, audit, suggestions
 from ollama_model_audit.client import OllamaClient
-from ollama_model_audit.audit import audit, suggestions
+from ollama_model_audit.store import layers_for_model
 
 result = audit(OllamaClient().tags())
-print(result["total_human"])
-for tip in suggestions(result):
-    print(tip)
+apply_layers(result, {m["name"]: layers_for_model(m["name"]) for m in result["models"]})
+
+for model in result["models"]:
+    print(model["name"], model["quantization"], model["reclaimable_bytes"])
+print(suggestions(result))
 ```
 
-## What it reports
+`reclaimable_bytes` is what removing that one model would free.
 
-- **Per-model size**, parameter count, family, and quantization level.
-- **Real disk footprint** — reads Ollama's local manifest store (`$OLLAMA_MODELS` or `~/.ollama/models`) and counts each content-addressed blob once. Remote hosts report per-model sizes because `/api/show` does not expose layer metadata.
-- **Largest model** and how many bytes removing it would actually reclaim, accounting for layers shared with other models.
-- **Cleanup suggestions** — flag models whose unique blobs take an outsized share, and warn past 20 GB. When manifests are unavailable, it reports that sizes are per-model totals instead of guessing disk percentages.
-- **Tokens/sec benchmark** from Ollama's generation metrics.
+## How it works
 
-### Shared layers
-
-Ollama stores models as content-addressed blobs, so models built on the same base share layers on disk. `audit` reads the manifests in the local store and counts every blob once:
-
-```
-3 models · 7.2 GB on disk  (8.0 GB of model sizes; 858.3 MB saved by shared layers)
-  deepseek-r1:7b                               4.4 GB
-  llama3.2:latest                              1.9 GB
-  olmo2:latest                                 1.8 GB
+```mermaid
+flowchart LR
+    A["Ollama API: /api/tags"] --> C["Audit"]
+    B["Local manifests"] --> D["Layers by digest"]
+    D --> C
+    C --> E["Disk total and suggestions"]
+    F["Ollama API: /api/generate"] --> G["Tokens per second"]
 ```
 
-The store is `$OLLAMA_MODELS` or `~/.ollama/models`; both the legacy `manifests/` and newer `manifests-v2/` layouts are read, including manifest lists with per-runner children. A remote `--url` host cannot expose its disk, so it falls back to per-model totals. If a manifest is missing or malformed, `audit` warns on stderr, keeps that model's `/api/tags` size, marks the total as partial, and avoids disk-percentage cleanup claims when any model is unmeasured.
+- **Manifests, not only the API.** Ollama's HTTP API reports a size per model but not its layers, so sharing cannot be seen from there. The manifest files list each layer's digest and size.
+- **Suggestions use reclaimable bytes.** A model is suggested for removal only if the layers that no other model uses are more than half of your total. A large model that shares its weights is not flagged, since removing it would not help.
+- **Ollama's own timing.** Speed comes from `eval_count` and `eval_duration` in the response, so network time and model loading do not distort it.
+- **No guessing.** When layer data is incomplete, the output says so and drops the percentages rather than estimating them.
+- **No dependencies.** It uses only the Python standard library.
+
+## Limitations
+
+- Real disk use needs access to the manifest files. With `--url` pointing at another machine you get per-model sizes only.
+- `bench` is a single short run, useful for a rough comparison. It does not repeat, warm up or measure prompt processing.
+- Sizes use 1 GB = 1024³ bytes, so they look slightly smaller than figures based on 1000³.
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
 pytest -q
+ruff check . && ruff format --check .
+mypy ollama_model_audit
 ```
 
-The test suite runs against a mock Ollama API and a temporary local manifest store in-process — no running Ollama required.
+The tests use a mock Ollama API and a temporary manifest store, so Ollama does not need to be running. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE)
