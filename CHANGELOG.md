@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `examples/fake_ollama.py`, a local stand-in server with made-up models for trying the CLI without Ollama.
+
 ## [0.1.9] - 2026-12-27
 
 ### Added
