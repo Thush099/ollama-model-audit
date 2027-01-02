@@ -29,7 +29,7 @@ pip install .
 ollama-model-audit audit
 ```
 
-No Ollama? Start the sample server with `python examples/fake_ollama.py`, then run the two lines it prints in a second terminal.
+No Ollama? Start the sample server with `python examples/fake_ollama.py`, then run the two lines it prints in a second terminal, with the venv activated there too (`source .venv/bin/activate`).
 
 To install without cloning (it is not on PyPI):
 
